@@ -1,0 +1,51 @@
+CREATE DATABASE IF NOT EXISTS routewise
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+USE routewise;
+
+CREATE TABLE IF NOT EXISTS reports (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  issue_type VARCHAR(64) NOT NULL,
+  description VARCHAR(500) NOT NULL,
+  latitude DECIMAL(10, 7) NOT NULL,
+  longitude DECIMAL(10, 7) NOT NULL,
+  image_path VARCHAR(255) NOT NULL DEFAULT '',
+  status VARCHAR(64) NOT NULL DEFAULT 'Pending verification',
+  confirm_count INT UNSIGNED NOT NULL DEFAULT 0,
+  clear_count INT UNSIGNED NOT NULL DEFAULT 0,
+  admin_note VARCHAR(300) NOT NULL DEFAULT '',
+  owner_token_hash CHAR(64) NOT NULL DEFAULT '',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  INDEX idx_reports_created_at (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS report_votes (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  report_id INT UNSIGNED NOT NULL,
+  voter_id VARCHAR(80) NOT NULL,
+  vote_type ENUM('confirm', 'clear') NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_report_voter (report_id, voter_id),
+  CONSTRAINT fk_vote_report FOREIGN KEY (report_id) REFERENCES reports(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  token_hash CHAR(64) NOT NULL,
+  admin_id VARCHAR(64) NOT NULL,
+  expires_at DATETIME NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (token_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS admin_logs (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  admin_id VARCHAR(64) NOT NULL,
+  action VARCHAR(64) NOT NULL,
+  report_id INT UNSIGNED NULL,
+  details VARCHAR(300) NOT NULL DEFAULT '',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

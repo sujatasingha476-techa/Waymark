@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Waymark — Live Road Routing &amp; Civic Incident Map</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="index.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-logo" width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+        <rect width="28" height="28" rx="7" fill="#1a56db"/>
+        <path d="M8.5 18.5L12.2 9.5L15.8 16.5L19.5 9.5" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="19.5" cy="9.5" r="2" fill="#93c5fd"/>
+      </svg>
+      <div class="brand-meta">
+        <span class="brand-name">Waymark</span>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <span class="brand-sub">Civic Routing &amp; Road Intelligence</span>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <span id="storageBadge" class="conn-badge conn-badge--neutral" title="Active data backend">Connecting…</span>
+      <button id="openAdminBtn" type="button" class="btn-header btn-header--admin">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+        </svg>
+        <span id="adminBtnLabel">Admin</span>
+      </button>
+      <button id="openGuideBtn" type="button" class="btn-header">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+          <line x1="12" y1="17" x2="12.01" y2="17"></line>
+        </svg>
+        <span>Guide</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Full-bleed Map Canvas -->
+    <section class="map-canvas-wrap" aria-label="Interactive street map">
+      <div id="map"></div>
+
+      <!-- Top-Right Map Toolbar -->
+      <div class="map-toolbar">
+        <button id="locateMeBtn" type="button" class="map-ctrl-btn" title="Center on your GPS location">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M12 2v3m0 14v3M2 12h3m14 0h3"></path>
+            <circle cx="12" cy="12" r="7"></circle>
+          </svg>
+          <span>Locate</span>
+        </button>
+
+        <div class="layers-wrap">
+          <button id="layersButton" type="button" class="map-ctrl-btn" aria-expanded="false" aria-controls="layersMenu">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+              <polyline points="2 17 12 22 22 17"></polyline>
+              <polyline points="2 12 12 17 22 12"></polyline>
+            </svg>
+            <span>Layers</span>
+          </button>
+
+          <div id="layersMenu" class="layers-popover" hidden>
+            <div class="popover-section">
+              <div class="popover-heading">Map style</div>
+              <div class="basemap-grid" role="radiogroup" aria-label="Map base style">
+                <button type="button" class="basemap-opt active" data-basemap="osm">Street</button>
+                <button type="button" class="basemap-opt" data-basemap="light">Minimal</button>
+                <button type="button" class="basemap-opt" data-basemap="dark">Dark</button>
+              </div>
+            </div>
+            <div class="popover-divider"></div>
+            <div class="popover-section">
+              <div class="popover-heading">Overlays</div>
+              <label class="check-row"><input type="checkbox" id="showRoute" checked> Driving route</label>
+              <label class="check-row"><input type="checkbox" id="showStart" checked> Origin marker</label>
+              <label class="check-row"><input type="checkbox" id="showEnd" checked> Destination marker</label>
+              <label class="check-row"><input type="checkbox" id="showReports" checked> Road incidents</label>
+            </div>
+          </div>
+        </div>
+
+        <button id="resetMap" type="button" class="map-ctrl-btn" title="Reset map center">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="1 4 1 10 7 10"></polyline>
+            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+          </svg>
+          <span>Reset</span>
+        </button>
+      </div>
+
+      <!-- Active Map Picking Banner -->
+      <div id="pickingBanner" class="picking-banner" hidden role="status">
+        <span class="picking-pulse" aria-hidden="true"></span>
+        <span id="pickingBannerText">Click anywhere on the map to set location.</span>
+        <button id="cancelPickBtn" type="button" class="picking-cancel">Cancel</button>
+      </div>
+
+      <!-- Bottom Telemetry & Legend Bar -->
+      <div class="map-hud-bar">
+        <div class="hud-legend" aria-label="Map legend">
+          <span class="hud-legend-item"><i class="dot dot--start"></i>Origin</span>
+          <span class="hud-legend-item"><i class="dot dot--end"></i>Destination</span>
+          <span class="hud-legend-item"><i class="line-sample"></i>Route</span>
+          <span class="hud-legend-item"><i class="dot dot--incident"></i>Incident</span>
+        </div>
+        <div class="hud-meta">
+          <span id="cursorCoords" class="mono-coords">26.14450, 91.75200</span>
+          <span class="hud-sep" aria-hidden="true">·</span>
+          <span id="mapMode" class="hud-status" aria-live="polite">Ready</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Floating Left Command Drawer -->
+    <aside id="commandDrawer" class="drawer" aria-label="Route and incident tools">
+      <button id="drawerToggle" type="button" class="drawer-collapse-btn" title="Collapse or expand panel" aria-expanded="true" aria-label="Toggle side panel">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+      </button>
+
+      <nav class="drawer-nav" role="tablist" aria-label="Tool sections">
+        <button type="button" class="nav-tab active" role="tab" aria-selected="true" data-tab="route">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
+          </svg>
+          <span>Directions</span>
+        </button>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="report">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+            <line x1="12" y1="9" x2="12" y2="13"></line>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+          <span>Report</span>
+        </button>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="feed">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="16" y1="13" x2="8" y2="13"></line>
+            <line x1="16" y1="17" x2="8" y2="17"></line>
+          </svg>
+          <span>Incidents</span>
+          <span id="reportCountBadge" class="nav-count">0</span>
+        </button>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="history">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polyline points="12 6 12 12 16 14"></polyline>
+          </svg>
+          <span>Trips</span>
+          <span id="tripCountBadge" class="nav-count">0</span>
+        </button>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="graph">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="5" cy="12" r="2.5"></circle>
+            <circle cx="12" cy="5" r="2.5"></circle>
+            <circle cx="19" cy="12" r="2.5"></circle>
+            <circle cx="12" cy="19" r="2.5"></circle>
+            <line x1="7" y1="10.5" x2="10.5" y2="7"></line>
+            <line x1="13.5" y1="7" x2="17" y2="10.5"></line>
+            <line x1="17" y1="13.5" x2="13.5" y2="17"></line>
+          </svg>
+          <span>Graph</span>
+        </button>
+      </nav>
+
+      <div class="drawer-body">
+        <!-- DIRECTIONS TAB -->
+        <section id="tab-route" class="tab-panel active" role="tabpanel">
+          <div class="section-head">
+            <h2>Route directions</h2>
+            <p>Search places or pick points directly on the map.</p>
+          </div>
+
+          <div class="waypoint-card">
+            <div class="waypoint-rail" aria-hidden="true">
+              <span class="wp-node wp-node--origin"></span>
+              <span class="wp-line"></span>
+              <span class="wp-node wp-node--dest"></span>
+            </div>
+
+            <div class="waypoint-fields">
+              <div class="wp-input-block">
+                <div class="wp-row">
+                  <input id="startSearch" type="text" placeholder="Choose origin" aria-label="Starting point" autocomplete="off">
+                  <button id="searchStart" type="button" class="icon-act" title="Search origin" aria-label="Search origin">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                  </button>
+                  <button id="pickStart" type="button" class="icon-act" title="Pick origin on map" aria-label="Pick origin on map">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+                  </button>
+                </div>
+                <div id="startResults" class="autocomplete-list" hidden></div>
+                <div id="startStatus" class="wp-caption">Not selected</div>
+              </div>
+
+              <div class="wp-divider"></div>
+
+              <div class="wp-input-block">
+                <div class="wp-row">
+                  <input id="endSearch" type="text" placeholder="Choose destination" aria-label="Destination" autocomplete="off">
+                  <button id="searchEnd" type="button" class="icon-act" title="Search destination" aria-label="Search destination">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                  </button>
+                  <button id="pickEnd" type="button" class="icon-act" title="Pick destination on map" aria-label="Pick destination on map">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+                  </button>
+                </div>
+                <div id="endResults" class="autocomplete-list" hidden></div>
+                <div id="endStatus" class="wp-caption">Not selected</div>
+              </div>
+            </div>
+
+            <button id="swapPoints" type="button" class="swap-btn" title="Reverse origin and destination" aria-label="Reverse origin and destination">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="7 3 7 21"></polyline>
+                <polyline points="3 7 7 3 11 7"></polyline>
+                <polyline points="17 21 17 3"></polyline>
+                <polyline points="13 17 17 21 21 17"></polyline>
+              </svg>
+            </button>
+          </div>
+
+          <div class="btn-pair">
+            <button id="findRoute" type="button" class="btn btn-primary">Calculate route</button>
+            <button id="clearPath" type="button" class="btn btn-subtle">Clear</button>
+          </div>
+
+          <div id="routeMessage" class="inline-notice inline-notice--neutral" aria-live="polite">
+            Set an origin and destination to compute distance, drive time, and nearby road incidents.
+          </div>
+
+          <div id="routeInfo" class="route-result" hidden>
+            <div class="kpi-grid">
+              <div class="kpi-cell">
+                <span class="kpi-label">Distance</span>
+                <strong id="routeDistance" class="kpi-value">—</strong>
+              </div>
+              <div class="kpi-cell">
+                <span class="kpi-label">Est. Drive Time</span>
+                <strong id="routeDuration" class="kpi-value">—</strong>
+              </div>
+            </div>
+
+            <div id="routeHazardAlert" class="inline-notice inline-notice--warn" hidden></div>
+
+            <div class="trip-bar">
+              <button id="startTrip" type="button" class="btn btn-emerald" disabled>Start trip</button>
+              <button id="endTrip" type="button" class="btn btn-crimson" disabled>End &amp; save</button>
+            </div>
+
+            <div id="tripLiveBanner" class="live-trip-strip" hidden>
+              <span class="live-dot" aria-hidden="true"></span>
+              <span>Trip active</span>
+              <strong id="tripElapsed" class="mono-timer">00:00</strong>
+            </div>
+
+            <details id="routeStepsDetails" class="itinerary-box" hidden>
+              <summary>Turn-by-turn itinerary</summary>
+              <ol id="routeStepsList" class="itinerary-list"></ol>
+            </details>
+          </div>
+        </section>
+
+        <!-- REPORT INCIDENT TAB -->
+        <section id="tab-report" class="tab-panel" role="tabpanel" hidden>
+          <div class="section-head">
+            <h2>Report road incident</h2>
+            <p>Submit a verified hazard or obstruction for other drivers.</p>
+          </div>
+
+          <form id="reportForm" class="form-stack" novalidate>
+            <div class="field">
+              <label for="reportType">Incident type</label>
+              <select id="reportType" required>
+                <option value="">Select category…</option>
+                <option>Road Construction</option>
+                <option>Accident</option>
+                <option>Flooding</option>
+                <option>Road Closure</option>
+                <option>Road Repair</option>
+                <option>Damaged Road</option>
+                <option>Traffic Obstruction</option>
+                <option>Other</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <div class="field-top">
+                <label for="reportDescription">Details</label>
+                <span id="descCounter" class="char-count">0 / 500</span>
+              </div>
+              <textarea id="reportDescription" rows="3" maxlength="500" placeholder="Describe lane blockage, severity, or landmark…" required></textarea>
+            </div>
+
+            <div class="field">
+              <div class="field-top">
+                <label for="reportLocation">Pin location</label>
+                <button type="button" id="useMyLocationForReport" class="link-btn">Use current GPS</button>
+              </div>
+              <div class="pin-field-row">
+                <input id="reportLocation" type="text" readonly placeholder="No location pinned">
+                <button type="button" id="pickReport" class="btn btn-subtle">Pick on map</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="reportImage">Photo evidence <span class="muted-tag">optional</span></label>
+              <label id="uploadDropzone" class="dropzone" for="reportImage">
+                <input id="reportImage" type="file" accept="image/png,image/jpeg,image/webp">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                  <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                  <polyline points="21 15 16 10 5 21"></polyline>
+                </svg>
+                <span class="dropzone-label">Upload or drop an image</span>
+                <span class="dropzone-sub">JPG, PNG, WEBP · auto-optimized</span>
+              </label>
+
+              <div id="imagePreviewWrap" class="upload-preview" hidden>
+                <img id="imagePreview" alt="Uploaded incident preview">
+                <div class="upload-preview-bar">
+                  <span id="imageMetaText">Attached</span>
+                  <button type="button" id="removeImage" class="link-btn link-btn--danger">Remove</button>
+                </div>
+              </div>
+            </div>
+
+            <button id="submitReportBtn" type="submit" class="btn btn-primary btn-full">Publish road report</button>
+          </form>
+        </section>
+
+        <!-- INCIDENTS FEED TAB -->
+        <section id="tab-feed" class="tab-panel" role="tabpanel" hidden>
+          <div class="section-head section-head--inline">
+            <div>
+              <h2>Road incidents</h2>
+              <p>Vote to confirm active hazards or flag cleared roads. Official status is verified in Admin.</p>
+            </div>
+            <span id="reportCount" class="pill-count">0</span>
+          </div>
+
+          <div class="filter-bar">
+            <select id="reportStatusFilter" aria-label="Filter by status">
+              <option value="all">All statuses</option>
+              <option value="Pending verification">Pending verification</option>
+              <option value="Verified">Verified</option>
+              <option value="Resolved">Resolved</option>
+            </select>
+            <select id="reportTypeFilter" aria-label="Filter by type">
+              <option value="all">All categories</option>
+              <option>Road Construction</option>
+              <option>Accident</option>
+              <option>Flooding</option>
+              <option>Road Closure</option>
+              <option>Road Repair</option>
+              <option>Damaged Road</option>
+              <option>Traffic Obstruction</option>
+              <option>Other</option>
+            </select>
+          </div>
+
+          <div id="reportsList" class="feed-list">
+            <div class="empty-well">No incidents reported yet.</div>
+          </div>
+        </section>
+
+        <!-- TRIPS HISTORY TAB -->
+        <section id="tab-history" class="tab-panel" role="tabpanel" hidden>
+          <div class="section-head section-head--inline">
+            <div>
+              <h2>Saved trips</h2>
+              <p>Completed journeys stored locally in your browser.</p>
+            </div>
+            <button id="clearTravelHistory" type="button" class="link-btn link-btn--danger">Clear all</button>
+          </div>
+
+          <div id="travelHistory" class="feed-list">
+            <div class="empty-well">Start and end a trip to record it here.</div>
+          </div>
+        </section>
+
+        <!-- GRAPH LAB TAB -->
+        <section id="tab-graph" class="tab-panel" role="tabpanel" hidden>
+          <div class="section-head">
+            <h2>Routing algorithm lab</h2>
+            <p>Run Dijkstra, BFS, or DFS on your <strong>selected real route</strong> (with live road incidents) or the sample network.</p>
+          </div>
+
+          <div class="graph-mode-switch" role="group" aria-label="Graph data source">
+            <button id="graphModeRoute" type="button" class="graph-mode-btn">Selected Route</button>
+            <button id="graphModeSample" type="button" class="graph-mode-btn active">Sample Network</button>
+          </div>
+
+          <div id="graphModeInfo" class="graph-mode-note">
+            Viewing the 6-node sample road network. Calculate a route in Directions to load your live trip graph.
+          </div>
+
+          <div class="graph-surface">
+            <svg id="graphView" viewBox="0 0 600 260" role="img" aria-label="Weighted road network graph"></svg>
+          </div>
+
+          <div class="graph-controls-grid">
+            <div class="field">
+              <label for="graphStartSelect">Start node</label>
+              <select id="graphStartSelect"></select>
+            </div>
+            <div class="field">
+              <label for="graphEndSelect">Target node</label>
+              <select id="graphEndSelect"></select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="graphBlockedEdge">Simulate blocked road (manual override)</label>
+            <select id="graphBlockedEdge"></select>
+          </div>
+
+          <label class="graph-avoid-check">
+            <input id="graphAvoidIncidents" type="checkbox" checked>
+            <span>Factor live road reports near route into edge weights</span>
+          </label>
+
+          <div class="field">
+            <label for="algorithmSelect">Algorithm</label>
+            <div class="algo-bar">
+              <select id="algorithmSelect">
+                <option value="dijkstra">Dijkstra — minimum total weight</option>
+                <option value="bfs">BFS — fewest road segments</option>
+                <option value="dfs">DFS — depth-first traversal</option>
+              </select>
+              <button id="runAlgorithm" type="button" class="btn btn-primary">Animate</button>
+            </div>
+          </div>
+
+          <div id="algorithmMessage" class="inline-notice inline-notice--neutral">
+            Pick start/target nodes (or block a road) and click Animate to step through traversal and shortest path.
+          </div>
+          <div id="algorithmExplain" class="algo-explain">
+            <strong>How it works:</strong> In <b>Selected Route</b> mode, nodes are real road checkpoints from OSRM and weights are travel minutes (plus penalties/blocks for active incidents). <b>Dijkstra</b> picks the lowest total cost, <b>BFS</b> picks fewest segments, and <b>DFS</b> explores depth-first.
+          </div>
+        </section>
+      </div>
+    </aside>
+  </main>
+
+  <div id="toastContainer" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Feature Guide Modal -->
+  <div id="guideModal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-top">
+        <div>
+          <h2 id="guideModalTitle">Using Waymark</h2>
+          <p>Quick overview of navigation, incident reporting, and graph tools.</p>
+        </div>
+        <button id="closeGuideBtn" type="button" class="icon-act" aria-label="Close guide">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+
+      <div class="guide-cards">
+        <div class="guide-card">
+          <h3>Directions &amp; Turn-by-Turn</h3>
+          <p>Search places with Nominatim or pick points on the map, then calculate driving routes and step-by-step instructions via OSRM.</p>
+        </div>
+        <div class="guide-card">
+          <h3>Road Incident Reporting</h3>
+          <p>Pin hazards with optional compressed photos. Incidents within 300 m of a planned route trigger an alert automatically.</p>
+        </div>
+        <div class="guide-card">
+          <h3>Trip Tracking</h3>
+          <p>Use Start trip for a live timer and End &amp; save to store completed routes in Trips for one-click reloading.</p>
+        </div>
+        <div class="guide-card">
+          <h3>Graph Algorithm Lab</h3>
+          <p>Compare Dijkstra, BFS, and DFS behavior visually on a sample weighted road network in the Graph tab.</p>
+        </div>
+      </div>
+
+      <div class="modal-bottom">
+        <span class="modal-credits">Map tiles &amp; search © OpenStreetMap contributors · Routing via OSRM</span>
+        <button id="closeGuideConfirm" type="button" class="btn btn-primary">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Command Center Modal -->
+  <div id="adminModal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="adminModalTitle">
+    <div class="admin-shell">
+      <!-- Login Gate -->
+      <div id="adminLoginView" class="admin-login-card">
+        <div class="admin-login-head">
+          <div class="admin-shield" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              <path d="M9 12l2 2 4-4"></path>
+            </svg>
+          </div>
+          <div>
+            <h2 id="adminModalTitle">Waymark Admin Console</h2>
+            <p>Sign in to verify road reports, resolve authentic incidents, and inspect audit logs.</p>
+          </div>
+          <button id="closeAdminLoginBtn" type="button" class="icon-act" aria-label="Close admin login">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+
+        <form id="adminLoginForm" class="form-stack" novalidate>
+          <div class="field">
+            <label for="adminIdInput">Admin ID</label>
+            <input id="adminIdInput" type="text" placeholder="Enter Admin ID" autocomplete="username" required>
+          </div>
+          <div class="field">
+            <label for="adminPasswordInput">Password</label>
+            <div class="pw-row">
+              <input id="adminPasswordInput" type="password" placeholder="Enter password" autocomplete="current-password" required>
+              <button id="toggleAdminPw" type="button" class="btn btn-subtle">Show</button>
+            </div>
+          </div>
+          <div id="adminLoginError" class="inline-notice inline-notice--error" hidden></div>
+          <button id="adminLoginSubmit" type="submit" class="btn btn-primary btn-full">Sign in to Admin Console</button>
+        </form>
+      </div>
+
+      <!-- Authenticated Command Center -->
+      <div id="adminDashboardView" class="admin-console" hidden>
+        <header class="admin-topbar">
+          <div class="admin-title-group">
+            <div class="admin-shield admin-shield--sm" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                <path d="M9 12l2 2 4-4"></path>
+              </svg>
+            </div>
+            <div>
+              <h2>Moderation Command Center</h2>
+              <span id="adminSessionLabel" class="admin-subline">Signed in as BIN@ADMN_123</span>
+            </div>
+          </div>
+
+          <div class="admin-topbar-actions">
+            <button id="adminRefreshBtn" type="button" class="btn btn-subtle">Refresh</button>
+            <button id="adminExportCsvBtn" type="button" class="btn btn-subtle">Export CSV</button>
+            <button id="adminClearResolvedBtn" type="button" class="btn btn-subtle">Purge resolved</button>
+            <button id="adminLogoutBtn" type="button" class="btn btn-crimson">Sign out</button>
+            <button id="closeAdminDashBtn" type="button" class="icon-act" aria-label="Close admin panel">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="admin-kpis">
+          <div class="admin-kpi">
+            <span>Total Reports</span>
+            <strong id="kpiTotal">0</strong>
+          </div>
+          <div class="admin-kpi admin-kpi--amber">
+            <span>Pending Review</span>
+            <strong id="kpiPending">0</strong>
+          </div>
+          <div class="admin-kpi admin-kpi--red">
+            <span>Verified Active</span>
+            <strong id="kpiVerified">0</strong>
+          </div>
+          <div class="admin-kpi admin-kpi--green">
+            <span>Resolved</span>
+            <strong id="kpiResolved">0</strong>
+          </div>
+          <div class="admin-kpi admin-kpi--blue">
+            <span>Community Votes</span>
+            <strong id="kpiVotes">0</strong>
+          </div>
+        </div>
+
+        <div class="admin-subnav">
+          <div class="admin-tabs" role="tablist">
+            <button type="button" class="admin-tab active" data-admin-tab="queue">Moderation Queue</button>
+            <button type="button" class="admin-tab" data-admin-tab="logs">Audit Log</button>
+          </div>
+
+          <div id="adminQueueFilters" class="admin-filters">
+            <input id="adminSearchInput" type="search" placeholder="Search description, ID, or note…">
+            <select id="adminStatusFilter" aria-label="Admin status filter">
+              <option value="all">All statuses</option>
+              <option value="Pending verification">Pending verification</option>
+              <option value="Verified">Verified</option>
+              <option value="Resolved">Resolved</option>
+            </select>
+            <select id="adminTypeFilter" aria-label="Admin category filter">
+              <option value="all">All categories</option>
+              <option>Road Construction</option>
+              <option>Accident</option>
+              <option>Flooding</option>
+              <option>Road Closure</option>
+              <option>Road Repair</option>
+              <option>Damaged Road</option>
+              <option>Traffic Obstruction</option>
+              <option>Other</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="admin-body">
+          <div id="adminQueuePanel" class="admin-list"></div>
+          <div id="adminLogsPanel" class="admin-list" hidden></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Photo Lightbox Modal -->
+  <div id="lightboxModal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Incident photo preview">
+    <div class="lightbox-card">
+      <button id="closeLightboxBtn" type="button" class="lightbox-close" aria-label="Close image preview">✕</button>
+      <img id="lightboxImg" src="" alt="Full size road incident evidence">
+      <p id="lightboxCaption"></p>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="index.js"></script>
+</body>
+</html>

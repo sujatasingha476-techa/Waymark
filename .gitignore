@@ -1,0 +1,5 @@
+routewise.db
+uploads/*
+!uploads/.gitkeep
+__pycache__/
+
